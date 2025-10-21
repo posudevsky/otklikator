@@ -1,4 +1,6 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +8,13 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+from passlib.context import CryptContext
+import jwt
+import pandas as pd
+import io
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,52 +24,246 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
+# Security
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-change-in-production')
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30 * 24 * 60  # 30 days
+
+security = HTTPBearer()
+
 # Create the main app without a prefix
 app = FastAPI()
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Models
+class UserRegister(BaseModel):
+    username: str
+    password: str
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    username: str
+    password_hash: str
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+    username: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class ApplicationCreate(BaseModel):
+    date: str
+    position: str
+    vacancy_url: Optional[str] = None
+    company: str
+    status: str
+    resume_file: Optional[str] = None
+    notes: Optional[str] = None
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+class Application(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    date: str
+    position: str
+    vacancy_url: Optional[str] = None
+    company: str
+    status: str
+    resume_file: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Helper functions
+def verify_password(plain_password, hashed_password):
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password):
+    return pwd_context.hash(password)
+
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        token = credentials.credentials
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username: str = payload.get("sub")
+        if username is None:
+            raise HTTPException(status_code=401, detail="Неверный токен")
+        return username
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Токен истек")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Неверный токен")
+
+# Auth routes
+@api_router.post("/auth/register", response_model=Token)
+async def register(user: UserRegister):
+    # Check if user exists
+    existing_user = await db.users.find_one({"username": user.username}, {"_id": 0})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Пользователь уже существует")
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    # Create new user
+    user_obj = User(
+        username=user.username,
+        password_hash=get_password_hash(user.password)
+    )
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    doc = user_obj.model_dump()
+    await db.users.insert_one(doc)
+    
+    # Create token
+    access_token = create_access_token(data={"sub": user.username})
+    
+    return Token(access_token=access_token, token_type="bearer", username=user.username)
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+@api_router.post("/auth/login", response_model=Token)
+async def login(user: UserLogin):
+    # Find user
+    db_user = await db.users.find_one({"username": user.username}, {"_id": 0})
+    if not db_user:
+        raise HTTPException(status_code=401, detail="Неверное имя пользователя или пароль")
+    
+    # Verify password
+    if not verify_password(user.password, db_user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Неверное имя пользователя или пароль")
+    
+    # Create token
+    access_token = create_access_token(data={"sub": user.username})
+    
+    return Token(access_token=access_token, token_type="bearer", username=user.username)
+
+# Application routes
+@api_router.post("/applications", response_model=Application)
+async def create_application(
+    application: ApplicationCreate,
+    username: str = Depends(get_current_user)
+):
+    # Get user
+    user = await db.users.find_one({"username": username}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    
+    app_obj = Application(
+        user_id=user["id"],
+        **application.model_dump()
+    )
+    
+    doc = app_obj.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.applications.insert_one(doc)
+    
+    return app_obj
+
+@api_router.get("/applications", response_model=List[Application])
+async def get_applications(
+    username: str = Depends(get_current_user),
+    status_filter: Optional[str] = None,
+    company_filter: Optional[str] = None,
+    sort_by: Optional[str] = "date",
+    sort_order: Optional[str] = "desc"
+):
+    # Get user
+    user = await db.users.find_one({"username": username}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    
+    # Build query
+    query = {"user_id": user["id"]}
+    if status_filter:
+        query["status"] = status_filter
+    if company_filter:
+        query["company"] = {"$regex": company_filter, "$options": "i"}
+    
+    # Get applications
+    applications = await db.applications.find(query, {"_id": 0}).to_list(1000)
     
     # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    for app in applications:
+        if isinstance(app['created_at'], str):
+            app['created_at'] = datetime.fromisoformat(app['created_at'])
     
-    return status_checks
+    # Sort
+    reverse = sort_order == "desc"
+    if sort_by == "date":
+        applications.sort(key=lambda x: x["date"], reverse=reverse)
+    elif sort_by == "company":
+        applications.sort(key=lambda x: x["company"].lower(), reverse=reverse)
+    elif sort_by == "status":
+        applications.sort(key=lambda x: x["status"], reverse=reverse)
+    
+    return applications
+
+@api_router.delete("/applications/{application_id}")
+async def delete_application(
+    application_id: str,
+    username: str = Depends(get_current_user)
+):
+    # Get user
+    user = await db.users.find_one({"username": username}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    
+    # Delete application
+    result = await db.applications.delete_one({
+        "id": application_id,
+        "user_id": user["id"]
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Отклик не найден")
+    
+    return {"message": "Отклик удален"}
+
+@api_router.get("/applications/export/excel")
+async def export_applications(
+    username: str = Depends(get_current_user)
+):
+    # Get user
+    user = await db.users.find_one({"username": username}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    
+    # Get all applications
+    applications = await db.applications.find(
+        {"user_id": user["id"]},
+        {"_id": 0, "id": 0, "user_id": 0, "created_at": 0}
+    ).to_list(1000)
+    
+    if not applications:
+        raise HTTPException(status_code=404, detail="Нет откликов для экспорта")
+    
+    # Create DataFrame
+    df = pd.DataFrame(applications)
+    
+    # Rename columns to Russian
+    df.columns = ['Дата', 'Вакансия', 'Ссылка', 'Компания', 'Статус', 'Резюме', 'Заметки']
+    
+    # Create Excel file in memory
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        df.to_excel(writer, index=False, sheet_name='Отклики')
+    
+    output.seek(0)
+    
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=applications.xlsx"}
+    )
 
 # Include the router in the main app
 app.include_router(api_router)
