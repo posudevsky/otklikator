@@ -138,9 +138,9 @@ export default function Dashboard({ onLogout }) {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <h1 className="text-4xl md:text-5xl font-bold text-gray-800 mb-2" style={{ fontFamily: 'Manrope' }}>
-                Мои отклики
+                Откликатор
               </h1>
-              <p className="text-gray-600">Привет, {username}!</p>
+              <p className="text-gray-600">Привет, {username}! Здесь вы можете управлять своими откликами</p>
             </div>
             <div className="flex gap-2">
               <Button
