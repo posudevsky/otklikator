@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button';
 import { Plus, LogOut, Download, Filter } from 'lucide-react';
 import ApplicationForm from '../components/ApplicationForm';
 import ApplicationTable from '../components/ApplicationTable';
+import StatsCard from '../components/StatsCard';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -17,6 +18,7 @@ export default function Dashboard({ onLogout }) {
   const [filteredApplications, setFilteredApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingApplication, setEditingApplication] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [companyFilter, setCompanyFilter] = useState('');
   const [sortBy, setSortBy] = useState('date');
@@ -84,6 +86,22 @@ export default function Dashboard({ onLogout }) {
     }
   };
 
+  const handleUpdateApplication = async (data) => {
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(`${API}/applications/${editingApplication.id}`, data, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      toast.success('Отклик обновлен успешно!');
+      setEditingApplication(null);
+      fetchApplications();
+    } catch (error) {
+      toast.error('Ошибка при обновлении отклика');
+    }
+  };
+
   const handleDeleteApplication = async (id) => {
     try {
       const token = localStorage.getItem('token');
@@ -97,6 +115,10 @@ export default function Dashboard({ onLogout }) {
     } catch (error) {
       toast.error('Ошибка при удалении отклика');
     }
+  };
+
+  const handleEditApplication = (app) => {
+    setEditingApplication(app);
   };
 
   const handleExport = async () => {
@@ -174,6 +196,9 @@ export default function Dashboard({ onLogout }) {
           </div>
         </div>
 
+        {/* Stats Cards */}
+        <StatsCard applications={applications} />
+
         {/* Filters */}
         <div className="mb-6 p-6 bg-white rounded-lg shadow-sm">
           <div className="flex items-center gap-2 mb-4">
@@ -201,7 +226,7 @@ export default function Dashboard({ onLogout }) {
               <label className="text-sm text-gray-600 mb-2 block">Компания</label>
               <Input
                 data-testid="company-filter"
-                placeholder="Фильтр по компании"
+                placeholder="Поиск по компании"
                 value={companyFilter}
                 onChange={(e) => setCompanyFilter(e.target.value)}
               />
@@ -240,6 +265,7 @@ export default function Dashboard({ onLogout }) {
         <ApplicationTable
           applications={filteredApplications}
           onDelete={handleDeleteApplication}
+          onEdit={handleEditApplication}
         />
 
         {/* Add Application Dialog */}
@@ -251,6 +277,20 @@ export default function Dashboard({ onLogout }) {
             <ApplicationForm
               onSubmit={handleAddApplication}
               onCancel={() => setShowForm(false)}
+            />
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Application Dialog */}
+        <Dialog open={!!editingApplication} onOpenChange={() => setEditingApplication(null)}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Редактировать отклик</DialogTitle>
+            </DialogHeader>
+            <ApplicationForm
+              initialData={editingApplication}
+              onSubmit={handleUpdateApplication}
+              onCancel={() => setEditingApplication(null)}
             />
           </DialogContent>
         </Dialog>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
-import { ExternalLink, Trash2, FileText, Calendar, Building2, Briefcase } from 'lucide-react';
+import { ExternalLink, Trash2, FileText, Calendar, Building2, Briefcase, Edit } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,7 +14,7 @@ import {
   AlertDialogTrigger,
 } from './ui/alert-dialog';
 
-export default function ApplicationTable({ applications, onDelete }) {
+export default function ApplicationTable({ applications, onDelete, onEdit }) {
   const getStatusColor = (status) => {
     switch (status) {
       case 'резюме отправлено':
@@ -101,6 +101,15 @@ export default function ApplicationTable({ applications, onDelete }) {
               </div>
 
               <div className="flex md:flex-col gap-2">
+                <Button
+                  data-testid={`edit-button-${app.id}`}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onEdit(app)}
+                  className="text-gray-600 hover:bg-gray-50 hover:text-gray-700 transition-colors duration-200"
+                >
+                  <Edit className="h-4 w-4" />
+                </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button

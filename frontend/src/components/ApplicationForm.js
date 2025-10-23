@@ -4,9 +4,10 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 
-export default function ApplicationForm({ onSubmit, onCancel }) {
-  const [formData, setFormData] = useState({
+export default function ApplicationForm({ onSubmit, onCancel, initialData = null }) {
+  const [formData, setFormData] = useState(initialData || {
     date: new Date().toISOString().split('T')[0],
     position: '',
     vacancy_url: '',
@@ -15,6 +16,8 @@ export default function ApplicationForm({ onSubmit, onCancel }) {
     resume_file: '',
     notes: '',
   });
+
+  const [resumeType, setResumeType] = useState(initialData?.resume_file ? 'text' : 'text');
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -92,16 +95,42 @@ export default function ApplicationForm({ onSubmit, onCancel }) {
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="resume_file">Файл с резюме (опционально)</Label>
-        <Input
-          id="resume_file"
-          data-testid="resume-file-input"
-          type="text"
-          placeholder="Название файла или ссылка"
-          value={formData.resume_file}
-          onChange={(e) => handleChange('resume_file', e.target.value)}
-        />
+      <div className="space-y-3">
+        <Label>Резюме (опционально)</Label>
+        <RadioGroup value={resumeType} onValueChange={setResumeType} className="flex gap-4">
+          <div className="flex items-center space-x-2">
+            <RadioGroupItem value="text" id="text" />
+            <Label htmlFor="text" className="font-normal cursor-pointer">Ссылка или название</Label>
+          </div>
+          <div className="flex items-center space-x-2">
+            <RadioGroupItem value="file" id="file" />
+            <Label htmlFor="file" className="font-normal cursor-pointer">Загрузить файл</Label>
+          </div>
+        </RadioGroup>
+
+        {resumeType === 'text' ? (
+          <Input
+            id="resume_file"
+            data-testid="resume-file-input"
+            type="text"
+            placeholder="Название файла или ссылка на резюме"
+            value={formData.resume_file}
+            onChange={(e) => handleChange('resume_file', e.target.value)}
+          />
+        ) : (
+          <Input
+            id="resume_upload"
+            data-testid="resume-upload-input"
+            type="file"
+            accept=".pdf,.doc,.docx"
+            onChange={(e) => {
+              const file = e.target.files[0];
+              if (file) {
+                handleChange('resume_file', file.name);
+              }
+            }}
+          />
+        )}
       </div>
 
       <div className="space-y-2">
@@ -118,7 +147,7 @@ export default function ApplicationForm({ onSubmit, onCancel }) {
 
       <div className="flex gap-2 pt-4">
         <Button type="submit" data-testid="submit-application-button" className="flex-1 bg-blue-600 hover:bg-blue-700">
-          Добавить
+          {initialData ? 'Сохранить' : 'Добавить'}
         </Button>
         <Button type="button" data-testid="cancel-button" variant="outline" onClick={onCancel} className="flex-1">
           Отмена
