@@ -207,6 +207,47 @@ async def get_applications(
     
     return applications
 
+@api_router.put("/applications/{application_id}", response_model=Application)
+async def update_application(
+    application_id: str,
+    application: ApplicationCreate,
+    username: str = Depends(get_current_user)
+):
+    # Get user
+    user = await db.users.find_one({"username": username}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    
+    # Check if application exists
+    existing_app = await db.applications.find_one({
+        "id": application_id,
+        "user_id": user["id"]
+    }, {"_id": 0})
+    
+    if not existing_app:
+        raise HTTPException(status_code=404, detail="Отклик не найден")
+    
+    # Update application
+    update_data = application.model_dump()
+    result = await db.applications.update_one(
+        {"id": application_id, "user_id": user["id"]},
+        {"$set": update_data}
+    )
+    
+    if result.modified_count == 0 and result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Отклик не найден")
+    
+    # Get updated application
+    updated_app = await db.applications.find_one({
+        "id": application_id,
+        "user_id": user["id"]
+    }, {"_id": 0})
+    
+    if isinstance(updated_app['created_at'], str):
+        updated_app['created_at'] = datetime.fromisoformat(updated_app['created_at'])
+    
+    return Application(**updated_app)
+
 @api_router.delete("/applications/{application_id}")
 async def delete_application(
     application_id: str,
