@@ -151,18 +151,20 @@ export default function ApplicationForm({ onSubmit, onCancel, initialData = null
             onChange={(e) => handleChange('resume_file', e.target.value)}
           />
         ) : (
-          <Input
-            id="resume_upload"
-            data-testid="resume-upload-input"
-            type="file"
-            accept=".pdf,.doc,.docx"
-            onChange={(e) => {
-              const file = e.target.files[0];
-              if (file) {
-                handleChange('resume_file', file.name);
-              }
-            }}
-          />
+          <div className="space-y-2">
+            <Input
+              id="resume_upload"
+              data-testid="resume-upload-input"
+              type="file"
+              accept=".pdf,.doc,.docx,.txt"
+              onChange={handleFileUpload}
+              disabled={uploading}
+            />
+            {uploading && <p className="text-sm text-gray-500">Загрузка файла...</p>}
+            {formData.resume_file && !uploading && (
+              <p className="text-sm text-green-600">✓ Файл загружен: {formData.resume_file}</p>
+            )}
+          </div>
         )}
       </div>
 
