@@ -29,6 +29,33 @@ export default function ApplicationForm({ onSubmit, onCancel, initialData = null
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const formDataUpload = new FormData();
+      formDataUpload.append('file', file);
+
+      const response = await axios.post(`${API}/applications/upload-resume`, formDataUpload, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      handleChange('resume_file', response.data.filename);
+      toast.success('Файл загружен успешно!');
+    } catch (error) {
+      toast.error('Ошибка при загрузке файла');
+      console.error(error);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     onSubmit(formData);
