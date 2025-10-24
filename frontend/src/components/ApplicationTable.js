@@ -115,9 +115,22 @@ export default function ApplicationTable({ applications, onDelete, onEdit }) {
                 )}
 
                 {app.resume_file && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <FileText className="h-4 w-4" />
-                    <span>{app.resume_file}</span>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <FileText className="h-4 w-4" />
+                      <span>{app.resume_file}</span>
+                    </div>
+                    {app.resume_file.includes('-') && app.resume_file.length > 30 ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDownloadResume(app.resume_file)}
+                        className="text-blue-600 hover:text-blue-800 hover:bg-blue-50 h-7 px-2"
+                      >
+                        <Download className="h-3 w-3 mr-1" />
+                        Скачать
+                      </Button>
+                    ) : null}
                   </div>
                 )}
 
