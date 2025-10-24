@@ -1,7 +1,12 @@
 import React from 'react';
+import axios from 'axios';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
-import { ExternalLink, Trash2, FileText, Calendar, Building2, Briefcase, Edit } from 'lucide-react';
+import { ExternalLink, Trash2, FileText, Calendar, Building2, Briefcase, Edit, Download } from 'lucide-react';
+import { toast } from 'sonner';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
 import {
   AlertDialog,
   AlertDialogAction,
