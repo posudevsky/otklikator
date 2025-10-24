@@ -6,6 +6,9 @@ import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
 export default function ApplicationForm({ onSubmit, onCancel, initialData = null }) {
   const [formData, setFormData] = useState(initialData || {
     date: new Date().toISOString().split('T')[0],
@@ -18,6 +21,7 @@ export default function ApplicationForm({ onSubmit, onCancel, initialData = null
   });
 
   const [resumeType, setResumeType] = useState(initialData?.resume_file ? 'text' : 'text');
+  const [uploading, setUploading] = useState(false);
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
