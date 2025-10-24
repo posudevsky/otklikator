@@ -212,6 +212,54 @@ async def get_applications(
     
     return applications
 
+@api_router.post("/applications/upload-resume")
+async def upload_resume(
+    file: UploadFile = File(...),
+    username: str = Depends(get_current_user)
+):
+    # Validate file type
+    allowed_extensions = ['.pdf', '.doc', '.docx', '.txt']
+    file_ext = Path(file.filename).suffix.lower()
+    
+    if file_ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Недопустимый тип файла. Разрешены: {', '.join(allowed_extensions)}"
+        )
+    
+    # Generate unique filename
+    unique_filename = f"{uuid.uuid4()}{file_ext}"
+    file_path = UPLOAD_DIR / unique_filename
+    
+    # Save file
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Ошибка при загрузке файла: {str(e)}")
+    
+    return {
+        "filename": unique_filename,
+        "original_filename": file.filename,
+        "size": file.size
+    }
+
+@api_router.get("/applications/resume/{filename}")
+async def download_resume(
+    filename: str,
+    username: str = Depends(get_current_user)
+):
+    file_path = UPLOAD_DIR / filename
+    
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    
+    return FileResponse(
+        path=file_path,
+        filename=filename,
+        media_type='application/octet-stream'
+    )
+
 @api_router.put("/applications/{application_id}", response_model=Application)
 async def update_application(
     application_id: str,
