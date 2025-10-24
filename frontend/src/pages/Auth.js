@@ -42,9 +42,9 @@ export default function Auth({ onLogin }) {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold text-gray-800 mb-2" style={{ fontFamily: 'Manrope' }}>
-            Трекер Откликов
+            Откликатор
           </h1>
-          <p className="text-gray-600">Управляйте вашими откликами на вакансии</p>
+          <p className="text-gray-600">Управляй своими откликами на вакансии</p>
         </div>
 
         <Card className="shadow-lg border-0" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
